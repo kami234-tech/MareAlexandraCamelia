@@ -5,7 +5,7 @@ using Biblioteca.Models;
 using System.Diagnostics;
 using Microsoft.AspNetCore.Mvc.Rendering;
 using Microsoft.Extensions.ML;
-
+using Microsoft.ML.Data;
 public class BooksController : Controller
 {
     private readonly LibraryContext _context;
@@ -289,14 +289,31 @@ public class BooksController : Controller
         if (string.IsNullOrWhiteSpace(req.Description))
             return BadRequest("Descrierea este goală.");
 
-        var p = pool.Predict("GenreClassifier",
-            new BookText { Description = req.Description });
-
-        return Json(new
+        var engine = pool.GetPredictionEngine("GenreClassifier");
+        try
         {
-            genre = p.Genre,
-            confidence = p.Score.Max()
-        });
+            var prediction = engine.Predict(new BookText { Description = req.Description });
+
+            VBuffer<ReadOnlyMemory<char>> slotNames = default;
+            engine.OutputSchema["Label"].GetKeyValues(ref slotNames);
+            var labels = slotNames.DenseValues().Select(v => v.ToString()).ToArray();
+
+            var top3 = labels
+                .Zip(prediction.Score, (genre, score) => new
+                {
+                    genre,
+                    confidence = Math.Round(score * 100, 1)
+                })
+                .OrderByDescending(x => x.confidence)
+                .Take(3)
+                .ToList();
+
+            return Json(top3);
+        }
+        finally
+        {
+            pool.ReturnPredictionEngine("GenreClassifier", engine);
+        }
     }
 
 }

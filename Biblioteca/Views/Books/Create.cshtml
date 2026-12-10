@@ -82,6 +82,7 @@
     <script>
         document.getElementById("suggest").addEventListener("click", async () => {
             const description = document.getElementById("Description").value;
+            const suggestionEl = document.getElementById("suggestion");
 
             const r = await fetch("@Url.Action("SuggestGenre")", {
                 method: "POST",
@@ -90,14 +91,17 @@
             });
 
             if (!r.ok) {
-                document.getElementById("suggestion").textContent = "Scrieți o descriere.";
+                suggestionEl.textContent = "Scrieți o descriere.";
                 return;
             }
 
-            const d = await r.json();
+            const topGenres = await r.json();
 
-            document.getElementById("suggestion").textContent =
-                d.genre + " (" + Math.round(d.confidence * 100) + "% încredere)";
+            suggestionEl.innerHTML = topGenres
+                .map((g, index) => index === 0
+                    ? `<strong>${g.genre} (${g.confidence}%)</strong>`
+                    : `${g.genre} (${g.confidence}%)`)
+                .join(" &bull; ");
         });
     </script>
 }
